@@ -1,0 +1,289 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>深夜病棟からの脱出 タッチ版</title>
+<style>
+body{
+    margin:0;
+    overflow:hidden;
+    background:black;
+    color:white;
+    font-family:sans-serif;
+    touch-action:none;
+}
+canvas{
+    display:block;
+    margin:auto;
+    background:#111;
+}
+#msg{
+    position:absolute;
+    top:10px;
+    left:50%;
+    transform:translateX(-50%);
+    background:rgba(0,0,0,0.6);
+    padding:8px 14px;
+    border:1px solid #666;
+    z-index:5;
+}
+#controls{
+    position:fixed;
+    bottom:20px;
+    left:20px;
+    z-index:10;
+}
+.ctrl{
+    width:70px;
+    height:70px;
+    font-size:30px;
+    border:none;
+    border-radius:12px;
+    background:rgba(255,255,255,0.2);
+    color:white;
+    margin:4px;
+}
+#start,#end{
+    position:absolute;
+    inset:0;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    background:rgba(0,0,0,0.95);
+    z-index:20;
+}
+button.main{
+    padding:12px 22px;
+    font-size:20px;
+}
+</style>
+</head>
+<body>
+
+<div id="msg">タッチ操作で逃げろ…👁️</div>
+
+<div id="start">
+<h1>深夜病棟からの脱出</h1>
+<p>幽霊が近づいている。</p>
+<button class="main" onclick="startGame()">開始</button>
+</div>
+
+<div id="end" style="display:none;">
+<h1 id="endText"></h1>
+<button class="main" onclick="location.reload()">もう一度</button>
+</div>
+
+<canvas id="game" width="800" height="600"></canvas>
+
+<div id="controls">
+    <div style="text-align:center;">
+        <button class="ctrl" id="up">↑</button>
+    </div>
+    <div>
+        <button class="ctrl" id="left">←</button>
+        <button class="ctrl" id="down">↓</button>
+        <button class="ctrl" id="right">→</button>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const tile = 40;
+
+const map = [
+"####################",
+"#P.....#...........#",
+"#.###..#.######.##.#",
+"#...#............#.#",
+"###.#.##########.#.#",
+"#...#......#.....#.#",
+"#.######.#.#.#####.#",
+"#........#.#.......#",
+"#.########.#######.#",
+"#..............#...#",
+"#.############.#.#.#",
+"#..............#.#E#",
+"####################"
+];
+
+let player = {x:0,y:0,size:28,speed:3};
+let ghost = {x:700,y:500,size:30,speed:1.8};
+let exit = {x:0,y:0};
+
+let move = {
+    up:false,
+    down:false,
+    left:false,
+    right:false
+};
+
+let running = false;
+
+for(let y=0;y<map.length;y++){
+    for(let x=0;x<map[y].length;x++){
+        if(map[y][x]==="P"){
+            player.x=x*tile+6;
+            player.y=y*tile+6;
+        }
+        if(map[y][x]==="E"){
+            exit.x=x*tile;
+            exit.y=y*tile;
+        }
+    }
+}
+
+function bind(btn,key){
+    const el=document.getElementById(btn);
+
+    el.addEventListener("touchstart",(e)=>{
+        e.preventDefault();
+        move[key]=true;
+    });
+
+    el.addEventListener("touchend",(e)=>{
+        e.preventDefault();
+        move[key]=false;
+    });
+}
+
+bind("up","up");
+bind("down","down");
+bind("left","left");
+bind("right","right");
+
+function startGame(){
+    document.getElementById("start").style.display="none";
+    running=true;
+    requestAnimationFrame(loop);
+}
+
+function wallAt(x,y){
+    let gx=Math.floor(x/tile);
+    let gy=Math.floor(y/tile);
+
+    if(gx<0||gy<0||gy>=map.length||gx>=map[0].length){
+        return true;
+    }
+
+    return map[gy][gx]==="#";
+}
+
+function movePlayer(){
+    let nx=player.x;
+    let ny=player.y;
+
+    if(move.up) ny-=player.speed;
+    if(move.down) ny+=player.speed;
+    if(move.left) nx-=player.speed;
+    if(move.right) nx+=player.speed;
+
+    if(!wallAt(nx,player.y)&&!wallAt(nx+player.size,player.y+player.size)){
+        player.x=nx;
+    }
+
+    if(!wallAt(player.x,ny)&&!wallAt(player.x+player.size,ny+player.size)){
+        player.y=ny;
+    }
+}
+
+function moveGhost(){
+    let dx=player.x-ghost.x;
+    let dy=player.y-ghost.y;
+    let dist=Math.hypot(dx,dy);
+
+    if(dist>0){
+        let nx=ghost.x+(dx/dist)*ghost.speed;
+        let ny=ghost.y+(dy/dist)*ghost.speed;
+
+        if(!wallAt(nx,ghost.y)) ghost.x=nx;
+        if(!wallAt(ghost.x,ny)) ghost.y=ny;
+    }
+}
+
+function drawMap(){
+    for(let y=0;y<map.length;y++){
+        for(let x=0;x<map[y].length;x++){
+            if(map[y][x]==="#"){
+                ctx.fillStyle="#333";
+                ctx.fillRect(x*tile,y*tile,tile,tile);
+            }
+            if(map[y][x]==="E"){
+                ctx.fillStyle="darkred";
+                ctx.fillRect(x*tile,y*tile,tile,tile);
+            }
+        }
+    }
+}
+
+function drawPlayer(){
+    ctx.fillStyle="white";
+    ctx.fillRect(player.x,player.y,player.size,player.size);
+}
+
+function drawGhost(){
+    ctx.fillStyle="rgba(200,220,255,0.85)";
+    ctx.beginPath();
+    ctx.arc(ghost.x+15,ghost.y+15,15,0,Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle="black";
+    ctx.beginPath();
+    ctx.arc(ghost.x+10,ghost.y+12,2,0,Math.PI*2);
+    ctx.arc(ghost.x+20,ghost.y+12,2,0,Math.PI*2);
+    ctx.fill();
+}
+
+function flicker(){
+    let a=Math.random()*0.08;
+    ctx.fillStyle="rgba(255,255,255,"+a+")";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+}
+
+function checkEnd(){
+    let dx=player.x-ghost.x;
+    let dy=player.y-ghost.y;
+
+    if(Math.hypot(dx,dy)<25){
+        gameEnd(false);
+    }
+
+    if(
+        player.x>exit.x &&
+        player.x<exit.x+tile &&
+        player.y>exit.y &&
+        player.y<exit.y+tile
+    ){
+        gameEnd(true);
+    }
+}
+
+function gameEnd(win){
+    running=false;
+    document.getElementById("end").style.display="flex";
+    document.getElementById("endText").innerText =
+        win ? "脱出成功..." : "捕まった。";
+}
+
+function loop(){
+    if(!running)return;
+
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    drawMap();
+    movePlayer();
+    moveGhost();
+    drawPlayer();
+    drawGhost();
+    flicker();
+    checkEnd();
+
+    requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
